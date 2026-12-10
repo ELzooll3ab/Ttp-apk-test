@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>لعبة الاستيلاء على الخانة | Cell Capture Game</title>
+    <script src="config.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <style>
+        :root {
+            --p1-color: #2563eb; 
+            --p2-color: #dc2626;
+            --p1-bg-card: linear-gradient(135deg, #1e3a8a, #1e40af);
+            --p2-bg-card: linear-gradient(135deg, #7f1d1d, #991b1b);
+            --bg-color: #0b0f19; 
+            --panel-bg: #111827;
+            --card-default: linear-gradient(135deg, #374151, #1f2937);
+            --border-color: #374151;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color); color: #f3f4f6;
+            margin: 0; padding: 5px; display: flex; flex-direction: column;
+            align-items: center; overflow-x: hidden; user-select: none; min-height: 100vh;
+        }
+        #orientation-msg {
+            background: linear-gradient(90deg, #f59e0b, #d97706); color: #000;
+            padding: 6px 12px; border-radius: 6px; margin-bottom: 6px;
+            font-size: 0.8rem; font-weight: 600; text-align: center; width: 100%; max-width: 800px;
+        }
+        @media screen and (orientation: landscape) { #orientation-msg { display: none !important; } }
+        h2 { margin: 4px 0; font-size: 1.35rem; font-weight: 700; text-align: center; }
+        #setup-zone, #waiting-room-zone, #search-zone {
+            background: var(--panel-bg); padding: 12px; border-radius: 12px;
+            width: 100%; max-width: 800px; border: 1px solid var(--border-color);
+            text-align: center; margin-bottom: 8px;
+        }
+        .network-btn {
+            padding: 7px 14px; font-size: 0.85rem; font-weight: bold; border-radius: 6px;
+            cursor: pointer; border: none; color: white; transition: transform 0.2s, filter 0.2s;
+        }
+        .network-btn:hover { filter: brightness(1.2); }
+        .network-btn:active { transform: scale(0.92); }
+        .network-btn:disabled { background: #4b5563 !important; cursor: not-allowed; }
+        select {
+            padding: 7px; border-radius: 6px; border: 1px solid var(--border-color);
+            background: #0b0f19; color: white; font-size: 0.85rem; cursor: pointer; margin: 0 4px;
+        }
+        #room-input {
+            padding: 7px; border-radius: 6px; border: 1px solid var(--border-color);
+            background: #0b0f19; color: white; text-align: center; font-size: 0.85rem; width: 100px;
+        }
+        .room-code-display { font-size: 2.2rem; color: #fbbf24; margin: 15px 0; letter-spacing: 5px; font-weight: 900; }
+        #win-tracker {
+            display: flex; justify-content: space-around; width: 100%; max-width: 800px;
+            background: var(--panel-bg); padding: 5px 12px; border-radius: 8px;
+            border: 1px solid var(--border-color); margin-bottom: 6px; font-weight: bold; font-size: 0.9rem;
+        }
+        #status-bar {
+            width: 100%; max-width: 800px; display: flex; justify-content: space-between;
+            align-items: center; padding: 6px 12px; margin-bottom: 8px;
+            background: var(--panel-bg); border-radius: 8px; border: 1px solid var(--border-color); gap: 6px;
+        }
+        #turn-display { font-size: 0.95rem; font-weight: bold; transition: color 0.4s; }
+        .p1-text { color: #60a5fa; } .p2-text { color: #f87171; } .draft-text { color: #fbbf24; }
+        .grid-container {
+            display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;
+            width: 100%; max-width: 800px; margin-bottom: 8px;
+        }
+        #draft-zone {
+            grid-template-columns: repeat(5, 1fr); background: var(--panel-bg);
+            padding: 8px; border-radius: 12px; max-height: 320px;
+            overflow-y: auto; border: 1px solid var(--border-color); gap: 6px;
+        }
+        .card {
+            width: 100%; height: 100%; aspect-ratio: 2/3;
+            background: var(--card-default); color: white; border-radius: 6px;
+            display: flex; flex-direction: column; justify-content: space-between;
+            padding: 4px; border: 1px solid rgba(255,255,255,0.15); position: relative;
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s; box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+        }
+        .card.card-p1-owned { background: var(--p1-bg-card); border-color: #3b82f6; box-shadow: 0 0 10px rgba(59, 130, 246, 0.3); }
+        .card.card-p2-owned { background: var(--p2-bg-card); border-color: #ef4444; box-shadow: 0 0 10px rgba(239, 68, 68, 0.3); }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes popIn { 0% { transform: scale(0.5); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+        @keyframes stampAnim { 0% { transform: translate(-50%, -50%) scale(3) rotate(-30deg); opacity: 0; } 100% { transform: translate(-50%, -50%) scale(1) rotate(-12deg); opacity: 1; } }
+        @keyframes flashError { 0%, 100% { filter: invert(0); } 25%, 75% { filter: invert(1); background: #ffffff; } 50% { filter: invert(0); background: #000000; } }
+        .new-placement { animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        .invalid-flash { animation: flashError 0.5s ease-in-out; }
+        .card.drafted { transform: scale(0.85); opacity: 0.5; cursor: default; }
+        .stamp-seal {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-12deg);
+            padding: 4px 8px; border: 3px solid currentColor; border-radius: 6px;
+            font-size: 0.85rem; font-weight: 900; animation: stampAnim 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            pointer-events: none; z-index: 5; text-shadow: 0 0 6px rgba(0,0,0,0.9); background: rgba(0,0,0,0.3);
+        }
+        .num-box {
+            font-size: 0.85rem; font-weight: 800; min-width: 20px; text-align: center;
+            background: rgba(0,0,0,0.6); border-radius: 4px; padding: 2px 3px; transition: transform 0.4s, background 0.4s, box-shadow 0.4s;
+        }
+        .num-box.stat-comparing {
+            background: #fbbf24 !important; color: #000 !important;
+            transform: scale(1.6); box-shadow: 0 0 15px #fbbf24; z-index: 20;
+        }
+        .card-row-top { display: flex; justify-content: space-between; width: 100%; }
+        .card-row-mid {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 2px; text-align: center; font-size: 0.75rem; font-weight: 700; margin: 2px 0; word-break: break-all;
+        }
+        .total-stat-badge {
+            background: rgba(255,255,255,0.25); border: 1px solid rgba(255,255,255,0.5);
+            border-radius: 10px; padding: 1px 6px; font-size: 0.8rem; font-weight: 900;
+        }
+        .card-row-bot { display: flex; justify-content: center; width: 100%; }
+        .board-slot {
+            aspect-ratio: 2/3; background: rgba(17, 24, 39, 0.7);
+            border: 2px dashed #4b5563; border-radius: 8px; position: relative;
+            cursor: pointer; padding: 0; display: flex; align-items: center;
+            justify-content: center; transition: background 0.4s, border-color 0.4s, transform 0.2s; overflow: visible;
+        }
+        .board-slot:hover { transform: scale(1.02); }
+        .board-slot.controlled-p1 { border-color: #3b82f6; background: rgba(37, 99, 235, 0.2); box-shadow: inset 0 0 10px rgba(59, 130, 246, 0.3); }
+        .board-slot.controlled-p2 { border-color: #ef4444; background: rgba(239, 68, 68, 0.2); box-shadow: inset 0 0 10px rgba(239, 68, 68, 0.3); }
+        .board-slot.slot-full { background: rgba(0, 0, 0, 0.95) !important; border-color: #374151 !important; cursor: not-allowed; }
+        .full-x-overlay {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 3.5rem; font-weight: 900; pointer-events: none; z-index: 15; line-height: 1;
+        }
+        .full-x-p1 { color: #60a5fa; text-shadow: 0 0 10px rgba(37, 99, 235, 1); }
+        .full-x-p2 { color: #f87171; text-shadow: 0 0 10px rgba(239, 68, 68, 1); }
+
+        .stack-count {
+            position: absolute; bottom: -20px; left: 0; right: 0;
+            text-align: center; font-size: 0.75rem; font-weight: 800; color: #9ca3af; transition: color 0.3s;
+        }
+        .stack-count.stack-p1 { color: #60a5fa; text-shadow: 0 0 5px rgba(96, 165, 250, 0.5); }
+        .stack-count.stack-p2 { color: #f87171; text-shadow: 0 0 5px rgba(248, 113, 113, 0.5); }
+        .compare-pop {
+            position: absolute; top: -35px; left: 50%; transform: translateX(-50%);
+            background: #111827; border: 2px solid #fbbf24; color: #fff;
+            padding: 4px 10px; border-radius: 12px; font-size: 0.8rem; font-weight: 900;
+            white-space: nowrap; z-index: 30; animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); box-shadow: 0 6px 12px rgba(0,0,0,0.6);
+        }
+        .compare-pop.win { border-color: #10b981; color: #34d399; box-shadow: 0 0 15px rgba(16, 185, 129, 0.5); }
+        .compare-pop.lose { border-color: #ef4444; color: #f87171; box-shadow: 0 0 15px rgba(239, 68, 68, 0.5); }
+        #hand-zone {
+            width: 100%; max-width: 800px; background: var(--panel-bg); border-radius: 10px;
+            padding: 10px; margin-top: 15px; border: 1px solid var(--border-color); box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+        }
+        .section-title { font-size: 0.9rem; color: #9ca3af; margin-bottom: 8px; text-align: center; font-weight: bold; }
+        .hand-container { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; justify-content: center; }
+        .hand-container .card { width: 65px; flex-shrink: 0; cursor: pointer; transition: transform 0.3s, box-shadow 0.3s; }
+        .hand-container .card:hover { transform: translateY(-5px); box-shadow: 0 6px 12px rgba(0,0,0,0.5); }
+        .hand-container .card.selected { border: 2px solid #fbbf24; transform: translateY(-10px) scale(1.05); box-shadow: 0 6px 15px rgba(251, 191, 36, 0.5); }
+        .hidden { display: none !important; }
+        .modal {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.9);
+            display: flex; justify-content: center; align-items: center; z-index: 100; backdrop-filter: blur(4px);
+        }
+        .modal-content {
+            background: var(--panel-bg); padding: 25px; border-radius: 16px; text-align: center;
+            border: 2px solid var(--border-color); max-width: 90%; width: 340px; animation: popIn 0.4s ease-out; box-shadow: 0 10px 25px rgba(0,0,0,0.8);
+        }
+        .modal button {
+            background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; padding: 10px 20px;
+            font-size: 1rem; font-weight: bold; border-radius: 8px; cursor: pointer; margin-top: 10px; width: 100%; transition: transform 0.2s, filter 0.2s;
+        }
+        .modal button:hover { filter: brightness(1.1); }
+        .modal button:active { transform: scale(0.95); }
+        .lang-btn {
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8) !important;
+            font-size: 1.1rem !important; margin: 8px 0 !important; padding: 12px !important;
+        }
+        @media screen and (orientation: landscape) and (max-height: 520px) {
+            body { padding: 2px; }
+            h2 { font-size: 1.1rem; margin: 2px 0; }
+            #win-tracker { padding: 2px 8px; font-size: 0.85rem; margin-bottom: 3px; }
+            #status-bar { padding: 3px 8px; margin-bottom: 4px; }
+            #turn-display { font-size: 0.9rem; }
+            .grid-container { gap: 4px; margin-bottom: 4px; }
+            .board-slot { aspect-ratio: 2/2.7; }
+            .stack-count { font-size: 0.65rem; bottom: -16px; }
+            #hand-zone { margin-top: 6px; padding: 6px; }
+            .section-title { font-size: 0.8rem; margin-bottom: 4px; }
+            .hand-container { gap: 5px; padding-bottom: 4px; }
+            .hand-container .card { width: 52px; }
+            .card-row-mid { font-size: 0.65rem; margin: 0; }
+            .num-box { font-size: 0.8rem; min-width: 18px; padding: 0 2px; }
+            .total-stat-badge { font-size: 0.7rem; padding: 0 4px; }
+        }
+        /* --- fixes: notch safe-area, touch, hand scrolling --- */
+        body {
+            padding-top: max(5px, env(safe-area-inset-top)); padding-bottom: max(5px, env(safe-area-inset-bottom));
+            padding-left: max(5px, env(safe-area-inset-left)); padding-right: max(5px, env(safe-area-inset-right));
+            -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+        }
+        @media screen and (orientation: landscape) and (max-height: 520px) {
+            body {
+                padding-top: max(2px, env(safe-area-inset-top)); padding-bottom: max(2px, env(safe-area-inset-bottom));
+                padding-left: max(2px, env(safe-area-inset-left)); padding-right: max(2px, env(safe-area-inset-right));
+            }
+        }
+        /* justify-content:center on an overflowing flex row hides the first cards; auto margins fix it */
+        .hand-container .card:first-child { margin-inline-start: auto; }
+        .hand-container .card:last-child { margin-inline-end: auto; }
+        /* --- card artwork --- */
+        .card { overflow: hidden; }
+        .card-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; pointer-events: none; -webkit-user-drag: none; }
+        .card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 1; pointer-events: none;
+            background: linear-gradient(to bottom, rgba(0,0,0,.5), rgba(0,0,0,.04) 34%, rgba(0,0,0,.04) 52%, rgba(0,0,0,.78)); }
+        .card.card-p1-owned::before, .card.card-p2-owned::before { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 1; pointer-events: none; }
+        .card.card-p1-owned::before { background: rgba(37, 99, 235, .38); }
+        .card.card-p2-owned::before { background: rgba(220, 38, 38, .38); }
+        .card > .card-row-top, .card > .card-row-mid, .card > .card-row-bot, .card > .rarity-gem { position: relative; z-index: 2; }
+        .card > .stamp-seal { z-index: 5; }
+        .card-name { text-shadow: 0 1px 3px rgba(0,0,0,.95); }
+        .rarity-gem { position: absolute !important; top: 6px; left: 50%; width: 7px; height: 7px; transform: translateX(-50%) rotate(45deg); background: #9ca3af; }
+        .rarity-gem.r-rare { background: #38bdf8; box-shadow: 0 0 6px #38bdf8; }
+        .rarity-gem.r-epic { background: #a855f7; box-shadow: 0 0 6px #a855f7; }
+        .rarity-gem.r-legendary { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
+        .card.drafted .card-art { filter: grayscale(.6); }
+        .spinner { width: 38px; height: 38px; margin: 12px auto; border: 4px solid #374151; border-top-color: #fbbf24; border-radius: 50%; animation: spin 0.9s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div id="lang-modal" class="modal">
+        <div class="modal-content">
+            <h2 style="color: #fbbf24; margin-bottom: 12px;">اختر اللغة / Select Language</h2>
+            <button class="lang-btn" onclick="setLanguage('ar')">العربية (Arabic)</button>
+            <button class="lang-btn" onclick="setLanguage('en')">English (إنجليزية)</button>
+        </div>
+    </div>
+    <div id="orientation-msg">قم بتدوير الهاتف للوضع الأفقي من أجل راحتك وراحتي</div>
+    <h2 id="main-title">لعبة البطاقات المشتركة</h2>
+    <div id="win-tracker" class="hidden">
+        <span class="p1-text" id="p1-wins-label">اللاعب 1: 0</span>
+        <span class="p2-text" id="p2-wins-label">اللاعب 2: 0</span>
+    </div>
+    <div id="setup-zone">
+        <h3 id="mode-title" style="margin: 0 0 10px 0; color: #fbbf24; font-size: 1.1rem;">نمط اللعب الاختياري</h3>
+        <div style="margin-bottom: 12px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <select id="ai-difficulty">
+                <option value="easy" id="opt-easy">مبتدئ</option>
+                <option value="medium" id="opt-med">محترف</option>
+                <option value="hard" id="opt-hard">الزول</option>
+            </select>
+            <button class="network-btn" id="ai-btn" onclick="startAIGame()" style="background: #8b5cf6;">لعب ضد المحرك/الكومبيوتر</button>
+        </div>
+        <button class="network-btn" id="local-btn" onclick="startLocalGame()" style="background: #3b82f6; margin-bottom: 8px;">لعب محلي (نفس الجهاز)</button>
+        <div id="divider-text" style="margin: 8px 0; color: #6b7280; font-size: 0.85rem; font-weight: bold;">— أو لعب عن بعد —</div>
+        <button class="network-btn" id="quick-btn" onclick="startQuickMatch()" style="background: #f59e0b; color: #000; font-size: 1rem; padding: 9px 22px; margin-bottom: 10px;">مباراة سريعة</button>
+        <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center;">
+            <button class="network-btn" id="host-btn" onclick="initHost()" style="background: #10b981;">إنشاء غرفة</button>
+            <div style="display: flex; gap: 5px;">
+                <input type="text" id="room-input" placeholder="رمز الغرفة" maxlength="5">
+                <button class="network-btn" id="join-btn" onclick="initJoin()" style="background: #dc2626;">انضمام</button>
+            </div>
+        </div>
+        <p id="network-status" style="margin: 10px 0 0 0; font-size: 0.85rem; color: #9ca3af; font-weight: bold;"></p>
+    </div>
+    <div id="waiting-room-zone" class="hidden">
+        <h3 id="room-created-title" style="color: #10b981; margin-top: 0;">تم إنشاء الغرفة بنجاح</h3>
+        <p id="share-code-text">شارك هذا الرمز مع خصمك للدخول:</p>
+        <div id="room-code-display" class="room-code-display"></div>
+        <div style="display: flex; gap: 10px; justify-content: center;">
+            <button class="network-btn" id="copy-wait-btn" onclick="copyWaitRoomCode()" style="background: #3b82f6;">نسخ الكود</button>
+            <button class="network-btn" onclick="returnToSetup()" style="background: #ef4444;">القائمة الرئيسية</button>
+        </div>
+        <p id="wait-status" style="margin-top: 15px; font-size: 0.9rem; color: #fbbf24;"></p>
+    </div>
+    <div id="search-zone" class="hidden">
+        <h3 id="search-title" style="color: #fbbf24; margin: 0;">جارٍ البحث عن خصم...</h3>
+        <div class="spinner"></div>
+        <p style="margin: 0 0 10px 0; color: #9ca3af;"><span id="search-timer">0</span> s</p>
+        <button class="network-btn" id="cancel-search-btn" onclick="returnToSetup()" style="background: #ef4444;">إلغاء</button>
+    </div>
+    <div id="status-bar" class="hidden">
+        <div id="turn-display" class="draft-text">مرحلة الاختيار: دور اللاعب 1</div>
+        <div style="display: flex; gap: 6px;">
+            <button id="copy-btn" class="network-btn hidden" onclick="copyRoomCode()" style="background: #4b5563; padding: 4px 10px; font-size: 0.8rem;">نسخ الرمز</button>
+            <button id="main-menu-btn" class="network-btn" onclick="returnToSetup()" style="background: #ef4444; padding: 4px 10px; font-size: 0.8rem;">القائمة الرئيسية</button>
+        </div>
+    </div>
+    <div id="ready-zone" class="hidden" style="width: 100%; max-width: 800px; text-align: center; margin-bottom: 10px; background: var(--panel-bg); padding: 10px; border-radius: 12px; border: 1px solid var(--border-color);">
+        <button id="btn-ready" class="network-btn" onclick="toggleReady()" style="background: #10b981; font-size: 1.1rem; padding: 8px 24px;">جاهز</button>
+        <p id="ready-status-text" style="font-size: 0.9rem; color: #fbbf24; margin: 8px 0 0 0; font-weight: bold;"></p>
+    </div>
+    <div id="draft-zone" class="grid-container hidden"></div>
+    <div id="game-board" class="grid-container hidden" style="margin-bottom: 25px;">
+        <div class="board-slot" data-index="0"><span class="stack-count"></span></div>
+        <div class="board-slot" data-index="1"><span class="stack-count"></span></div>
+        <div class="board-slot" data-index="2"><span class="stack-count"></span></div>
+        <div class="board-slot" data-index="3"><span class="stack-count"></span></div>
+        <div class="board-slot" data-index="4"><span class="stack-count"></span></div>
+        <div class="board-slot" data-index="5"><span class="stack-count"></span></div>
+    </div>
+    <div id="hand-zone" class="hidden">
+        <div id="hand-title" class="section-title">بطاقاتك المتاحة:</div>
+        <div id="hand-container" class="hand-container"></div>
+    </div>
+    <div id="end-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2 id="winner-text" style="font-size: 1.3rem; margin: 0 0 10px 0; color: #fff;"></h2>
+            <p id="rematch-countdown" style="font-size: 0.9rem; color: #fbbf24; margin: 6px 0; font-weight: bold;"></p>
+            <button id="btn-rematch" onclick="manualReset()">بدء مباراة جديدة الآن</button>
+            <button id="btn-exit-menu" onclick="returnToSetup()" style="background: #4b5563; margin-top: 8px;">العودة للقائمة الرئيسية</button>
+        </div>
+    </div>
+<script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCBMvR4RfTyobzMKS8o6ZIbOHR4QTjl3wk", authDomain: "card-test-p2p.firebaseapp.com",
+      databaseURL: "https://card-test-p2p-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "card-test-p2p", storageBucket: "card-test-p2p.firebasestorage.app",
+      messagingSenderId: "3176948046", appId: "1:3176948046:web:793ea1bc3837a966e37e1f"
+    };
+    let firebaseReady = false;
+    try { if (typeof firebase !== 'undefined') { firebase.initializeApp(firebaseConfig); firebaseReady = true; } }
+    catch (e) { console.warn('Firebase init failed', e); }
+    let currentLang = 'ar';
+    const translations = {
+        ar: {
+            orientMsg: "قم بتدوير الهاتف للوضع الأفقي من أجل راحتك وراحتي", mainTitle: "لعبة البطاقات المشتركة", modeTitle: "نمط اللعب الاختياري",
+            optEasy: "مبتدئ", optMed: "محترف", optHard: "الزول", btnAI: "لعب ضد المحرك/الكومبيوتر", btnLocal: "لعب محلي (نفس الجهاز)",
+            divider: "— أو لعب عن بعد —", btnHost: "إنشاء غرفة", roomPlaceholder: "رمز الغرفة", btnJoin: "انضمام",
+            p1Label: "اللاعب 1", p2Label: "اللاعب 2", aiLabel: "المحرك", copyCode: "نسخ الرمز", codeCopied: "تم النسخ",
+            stackText: "كدسة", handTitle: "بطاقاتك المتاحة:", btnRematch: "بدء مباراة جديدة الآن", btnExitMenu: "العودة للقائمة الرئيسية",
+            btnMainMenu: "القائمة الرئيسية", draftPhase: "مرحلة الاختيار: دور ", turn: "دور ", yourTurn: " (دورك)", waitOpp: " (إنتظر الخصم)", thinking: " (يفكر...)",
+            win: "لقد فزت!", lose: "لقد خسرت!", p1Win: "فاز اللاعب 1 بـ ", p2Win: "فاز اللاعب 2 بـ ", slotsText: " خانات!", draw: "تعادل!",
+            autoRematch: "مباراة جديدة تبدأ تلقائياً خلال ", secText: " ثوانٍ...", waitingOpponent: "بانتظار الخصم...", roomNotFound: "الغرفة غير موجودة أو ممتلئة",
+            toP1: "لـ 1", toP2: "لـ 2", capturedMsg: "سيطرة", defendedMsg: "صمود",
+            readyBtn: "جاهز", readyWait: "بانتظار جاهزية الخصم...", readyPress: "اضغط جاهز للبدء", roomCreated: "تم إنشاء الغرفة بنجاح", shareCode: "شارك هذا الرمز مع خصمك للدخول:", hostLeft: "غادر منشئ الغرفة", btnQuick: "مباراة سريعة", searching: "جارٍ البحث عن خصم...", cancelSearch: "إلغاء", noOpponent: "لم يتم العثور على خصم الآن، حاول مجدداً أو العب ضد الكمبيوتر", opponentLeft: "غادر الخصم المباراة", catalogOld: "بطاقات اللعبة عندك قديمة، تأكد من اتصال الإنترنت وأعد المحاولة", offline: "اللعب عن بعد يحتاج اتصالاً بالإنترنت",
+            cards: ["قلم","حجر","رعد","برق","نار","جليد","ريح","سيف","درع","ظل","نور","فأس","رمح","صخر","موج","نجم","ليل","فجر","طيف","تنين"]
+        },
+        en: {
+            orientMsg: "Rotate phone to landscape mode for a better experience", mainTitle: "Cell Capture Card Game", modeTitle: "Select Game Mode",
+            optEasy: "Beginner", optMed: "Pro", optHard: "Master AI", btnAI: "Play vs Computer AI", btnLocal: "Local Play (Same Device)",
+            divider: "— Or Play Remotely —", btnHost: "Create Room", roomPlaceholder: "Room Code", btnJoin: "Join Room",
+            p1Label: "Player 1", p2Label: "Player 2", aiLabel: "Computer AI", copyCode: "Copy Code", codeCopied: "Copied",
+            stackText: "Stack", handTitle: "Your Available Cards:", btnRematch: "Start New Game Now", btnExitMenu: "Return to Main Menu",
+            btnMainMenu: "Main Menu", draftPhase: "Draft Phase: Turn of ", turn: "Turn: ", yourTurn: " (Your Turn)", waitOpp: " (Waiting Opponent)", thinking: " (Thinking...)",
+            win: "You Won!", lose: "You Lost!", p1Win: "Player 1 Won with ", p2Win: "Player 2 Won with ", slotsText: " slots!", draw: "It's a Draw!",
+            autoRematch: "New match starting automatically in ", secText: " seconds...", waitingOpponent: "Waiting for opponent...", roomNotFound: "Room not found or full",
+            toP1: "To P1", toP2: "To P2", capturedMsg: "Captured", defendedMsg: "Defended",
+            readyBtn: "Ready", readyWait: "Waiting for opponent to be ready...", readyPress: "Press Ready to start", roomCreated: "Room created successfully", shareCode: "Share this code with your opponent:", hostLeft: "The host left the room", btnQuick: "Quick Match", searching: "Searching for an opponent...", cancelSearch: "Cancel", noOpponent: "No opponent found right now. Try again or play vs the computer", opponentLeft: "Your opponent left the match", catalogOld: "Your card list is outdated. Check your connection and try again", offline: "Remote play needs an internet connection",
+            cards: ["Pen","Stone","Thunder","Lightning","Fire","Ice","Wind","Sword","Shield","Shadow","Light","Axe","Spear","Rock","Wave","Star","Night","Dawn","Ghost","Dragon"]
+        }
+    };
+    const statsList = [ {l:7,r:3,c:5}, {l:3,r:7,c:5}, {l:4,r:4,c:7}, {l:6,r:6,c:3}, {l:8,r:2,c:4}, {l:2,r:8,c:4}, {l:5,r:5,c:6}, {l:9,r:1,c:4}, {l:1,r:9,c:4}, {l:3,r:3,c:8}, {l:5,r:8,c:2}, {l:8,r:5,c:2}, {l:6,r:4,c:5}, {l:4,r:6,c:5}, {l:7,r:5,c:3}, {l:5,r:7,c:3}, {l:2,r:2,c:10}, {l:6,r:6,c:4}, {l:4,r:5,c:6}, {l:5,r:4,c:6} ];
+    // ---------------------------------------------------------------
+    //  Card catalog: loaded from a JSON file you host (GitHub Pages),
+    //  cached on the device, with the 20 original cards built in.
+    // ---------------------------------------------------------------
+    const CATALOG_URL = (window.GAME_CONFIG && window.GAME_CONFIG.catalogUrl) || 'https://YOUR-USERNAME.github.io/YOUR-REPO/cards.json';   // set the real link in config.js
+    const CATALOG_CACHE_KEY = 'cc_catalog_v1';
+    const PLACEHOLDER_IMG = 'images/placeholder.webp';
+    const SEARCH_TIMEOUT_MS = 30000;
+    const RARITIES = ['common', 'rare', 'epic', 'legendary'];
+    const BUILTIN_CATALOG = {
+        version: 1, poolSize: 20,
+        cards: statsList.map((st, i) => ({ id: i + 1, name: { ar: translations.ar.cards[i], en: translations.en.cards[i] }, l: st.l, r: st.r, c: st.c, rarity: 'common', image: PLACEHOLDER_IMG, enabled: true }))
+    };
+    let catalog = { version: 0, poolSize: 20, cards: [], byId: {}, source: 'builtin' };
+    function normalizeCatalog(raw, source) {
+        if (!raw || !Array.isArray(raw.cards)) return null;
+        const byId = {}, cards = [];
+        raw.cards.forEach(c => {
+            if (!c || !Number.isInteger(c.id) || c.id < 1 || byId[c.id]) return;
+            if (![c.l, c.r, c.c].every(v => Number.isInteger(v) && v >= 1 && v <= 10)) return;
+            let name = c.name; if (typeof name === 'string') name = { ar: name, en: name };
+            if (!name || typeof name !== 'object') name = {};
+            const card = { id: c.id, l: c.l, r: c.r, c: c.c, sum: c.l + c.r + c.c, name,
+                rarity: RARITIES.includes(c.rarity) ? c.rarity : 'common',
+                image: (typeof c.image === 'string' && c.image) ? c.image : PLACEHOLDER_IMG, enabled: c.enabled !== false };
+            byId[card.id] = card; if (card.enabled) cards.push(card);
+        });
+        if (cards.length < 18) return null;   // the draft needs at least 18 cards
+        const ps = Number.isInteger(raw.poolSize) ? Math.min(Math.max(raw.poolSize, 18), 60) : 20;
+        return { version: raw.version || 0, poolSize: ps, cards, byId, source };
+    }
+    function setCatalog(n) { n.byId = Object.assign({}, catalog.byId, n.byId); catalog = n; }   // never forget an id (running matches)
+    setCatalog(normalizeCatalog(BUILTIN_CATALOG, 'builtin'));
+    const catalogConfigured = () => !/YOUR-USERNAME/.test(CATALOG_URL);
+    async function fetchRemoteCatalog() {
+        if (!catalogConfigured() || typeof fetch !== 'function') return false;
+        try {
+            const ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+            const to = setTimeout(() => { if (ctrl) ctrl.abort(); }, 4000);
+            const res = await fetch(CATALOG_URL + '?t=' + Date.now(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+            clearTimeout(to);
+            if (!res.ok) return false;
+            const raw = await res.json(); const n = normalizeCatalog(raw, 'remote');
+            if (!n) return false;
+            setCatalog(n);
+            try { localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(raw)); } catch (e) {}
+            return true;
+        } catch (e) { console.warn('catalog fetch failed', e); return false; }
+    }
+    async function loadCatalog() {
+        try { const cached = JSON.parse(localStorage.getItem(CATALOG_CACHE_KEY)); const n = cached && normalizeCatalog(cached, 'remote'); if (n) setCatalog(n); } catch (e) {}
+        await fetchRemoteCatalog();
+    }
+    const refreshCatalog = () => fetchRemoteCatalog();
+    const catalogReady = loadCatalog();
+    function cardName(def, fallback) {
+        const n = (def && def.name) || {};
+        return n[currentLang] || n.en || n.ar || Object.values(n)[0] || ('#' + ((def && def.id) || (fallback && fallback.id) || '?'));
+    }
+    function cardImageUrl(def) {
+        const img = (def && def.image) || PLACEHOLDER_IMG;
+        if (/^(https?:|data:)/i.test(img)) return img;
+        if (catalog.source === 'remote' && catalogConfigured()) { try { return new URL(img, CATALOG_URL).href + '?v=' + catalog.version; } catch (e) {} }
+        return img;
+    }
+    function pickPool() {
+        const ids = catalog.cards.map(c => c.id);
+        for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+        return ids.slice(0, Math.min(catalog.poolSize, ids.length));
+    }
+    function poolCards() { return (state.pool || []).map(id => catalog.byId[id]); }
+    const handCard = c => ({ id: c.id, l: c.l, r: c.r, c: c.c, sum: c.sum });
+    function poolAvailable(st) { return Array.isArray(st.pool) && st.pool.length >= 18 && st.pool.every(id => catalog.byId[id]); }
+    function hydrateState(st) {   // always use OUR copy of the official stats, whatever the other side sent
+        const fix = c => { const d = catalog.byId[c.id]; if (d) { c.l = d.l; c.r = d.r; c.c = d.c; c.sum = d.sum; } };
+        st.p1Hand.forEach(fix); st.p2Hand.forEach(fix); st.board.forEach(stack => stack.forEach(fix));
+    }
+    function freshState() {
+        return { phase: 'DRAFT', currentPlayer: 1, first: 1, pool: pickPool(), p1Hand: [], p2Hand: [], board: [[], [], [], [], [], []], selectedCardIndex: null, draftedIndices: [], p1Ready: false, p2Ready: false, over: false };
+    }
+    let state = freshState();
+    let winStats = { p1: 0, p2: 0 };
+    let roomRef = null, activeRoomId = null, isMultiplayer = false, myRole = null, isAI = false, aiDifficulty = 'easy', rematchTimer = null, isAnimating = false, lastActionId = 0, actionRef = null, aiTimer = null, sessionId = 0, queueRef = null, ticketRef = null, myTicketId = null, searchClock = null, searchTimeout = null, isQuick = false, opponentSeen = false, pendingSync = null, catalogRefreshing = false, catalogRetried = false;
+    const draftZone = document.getElementById('draft-zone'), gameBoard = document.getElementById('game-board'), handZone = document.getElementById('hand-zone'), handContainer = document.getElementById('hand-container'), turnDisplay = document.getElementById('turn-display'), statusOverlay = document.getElementById('network-status');
+    function setLanguage(lang) {
+        currentLang = lang; document.documentElement.lang = lang; document.documentElement.dir = (lang === 'ar') ? 'rtl' : 'ltr';
+        const t = translations[lang];
+        document.getElementById('orientation-msg').textContent = t.orientMsg; document.getElementById('main-title').textContent = t.mainTitle;
+        document.getElementById('mode-title').textContent = t.modeTitle; document.getElementById('opt-easy').textContent = t.optEasy;
+        document.getElementById('opt-med').textContent = t.optMed; document.getElementById('opt-hard').textContent = t.optHard;
+        document.getElementById('ai-btn').textContent = t.btnAI; document.getElementById('local-btn').textContent = t.btnLocal;
+        document.getElementById('divider-text').textContent = t.divider; document.getElementById('host-btn').textContent = t.btnHost;
+        document.getElementById('room-input').placeholder = t.roomPlaceholder; document.getElementById('join-btn').textContent = t.btnJoin;
+        document.getElementById('copy-btn').textContent = t.copyCode; document.getElementById('main-menu-btn').textContent = t.btnMainMenu;
+        document.getElementById('hand-title').textContent = t.handTitle; document.getElementById('btn-rematch').textContent = t.btnRematch;
+        document.getElementById('btn-exit-menu').textContent = t.btnExitMenu;
+        document.getElementById('btn-ready').textContent = t.readyBtn;
+        document.getElementById('room-created-title').textContent = t.roomCreated;
+        document.getElementById('share-code-text').textContent = t.shareCode;
+        document.getElementById('copy-wait-btn').textContent = t.copyCode;
+        document.getElementById('quick-btn').textContent = t.btnQuick;
+        document.getElementById('search-title').textContent = t.searching;
+        document.getElementById('cancel-search-btn').textContent = t.cancelSearch;
+        document.getElementById('lang-modal').classList.add('hidden');
+        lockLandscape();
+    }
+    async function lockLandscape() {   // the APK is locked natively; this covers browsers that allow it
+        if (window.Capacitor || !(navigator.maxTouchPoints > 0)) return;   // native app is locked in the manifest; desktops are left alone
+        try {
+            if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+            if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+        } catch (e) { /* not allowed here: the "rotate your phone" banner stays */ }
+    }
+    function toggleButtons(disable) { document.querySelectorAll('#setup-zone .network-btn, #setup-zone select').forEach(b => b.disabled = disable); }
+    function flashInvalidSlot(index) {
+        const slot = document.querySelector(`.board-slot[data-index="${index}"]`);
+        if (slot) { slot.classList.remove('invalid-flash'); void slot.offsetWidth; slot.classList.add('invalid-flash'); setTimeout(() => slot.classList.remove('invalid-flash'), 500); }
+    }
+    function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+        return new Promise((res, rej) => {
+            try {
+                const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); res();
+            } catch (e) { rej(e); }
+        });
+    }
+    function copyRoomCode() {
+        if (!activeRoomId) return;
+        copyText(activeRoomId).then(() => {
+            const btn = document.getElementById('copy-btn');
+            btn.textContent = translations[currentLang].codeCopied;
+            setTimeout(() => btn.textContent = translations[currentLang].copyCode, 1500);
+        });
+    }
+    function copyWaitRoomCode() {
+        if (!activeRoomId) return;
+        copyText(activeRoomId).then(() => {
+            const btn = document.getElementById('copy-wait-btn');
+            btn.textContent = translations[currentLang].codeCopied;
+            setTimeout(() => btn.textContent = translations[currentLang].copyCode, 1500);
+        });
+    }
+    function updateWinTrackerDisplay() {
+        const t = translations[currentLang];
+        document.getElementById('win-tracker').classList.remove('hidden');
+        document.getElementById('p1-wins-label').textContent = `${t.p1Label}: ${winStats.p1}`;
+        document.getElementById('p2-wins-label').textContent = isAI ? `${t.aiLabel}: ${winStats.p2}` : `${t.p2Label}: ${winStats.p2}`;
+    }
+    function createCardHTML(card, owner = null) {
+        const def = catalog.byId[card.id] || card;
+        const div = document.createElement('div'); div.className = 'card';
+        if (owner === 1) div.classList.add('card-p1-owned');
+        if (owner === 2) div.classList.add('card-p2-owned');
+        const url = cardImageUrl(def);
+        const img = document.createElement('img'); img.className = 'card-art'; img.alt = ''; img.draggable = false;
+        if (/placeholder\./.test(url)) img.style.filter = `hue-rotate(${(card.id * 47) % 360}deg)`;
+        img.onerror = () => { img.onerror = null; img.src = PLACEHOLDER_IMG; };
+        img.src = url;
+        div.appendChild(img);
+        const body = document.createElement('div'); body.style.display = 'contents';
+        body.innerHTML = `<div class="rarity-gem r-${RARITIES.includes(def.rarity) ? def.rarity : 'common'}"></div>
+            <div class="card-row-top"><div class="num-box stat-l">${card.l}</div><div class="num-box stat-r">${card.r}</div></div>
+            <div class="card-row-mid"><div class="card-name"></div><div class="total-stat-badge">${card.sum}</div></div>
+            <div class="card-row-bot"><div class="num-box stat-c">${card.c}</div></div>`;
+        body.querySelector('.card-name').textContent = cardName(def, card);
+        while (body.firstChild) div.appendChild(body.firstChild);
+        return div;
+    }
+
+    function resetBoardDOM() {
+        document.querySelectorAll('.board-slot').forEach(slot => {
+            slot.querySelectorAll('.card, .compare-pop, .full-x-overlay').forEach(el => el.remove());
+            slot.className = 'board-slot';
+            const sc = slot.querySelector('.stack-count');
+            if (sc) { sc.textContent = ''; sc.className = 'stack-count'; }
+        });
+    }
+    function returnToSetup() {
+        sessionId++;
+        clearInterval(rematchTimer); clearTimeout(aiTimer); clearInterval(searchClock); clearTimeout(searchTimeout);
+        if (queueRef) { try { queueRef.off(); } catch (e) {} queueRef = null; }
+        if (ticketRef) { try { ticketRef.remove(); } catch (e) {} ticketRef = null; }
+        if (roomRef) {
+            const r = roomRef;
+            if (myRole === 2) { try { r.child('presence/2').remove(); } catch (e) {} }
+            r.off();
+            if (myRole === 1) { try { r.remove(); } catch (e) {} }
+        }
+        if (actionRef) { actionRef.off(); actionRef = null; }
+        roomRef = null; myRole = null; myTicketId = null;
+        activeRoomId = null; isMultiplayer = false; isAI = false; isAnimating = false; lastActionId = 0;
+        isQuick = false; opponentSeen = false; pendingSync = null; catalogRefreshing = false; catalogRetried = false;
+        state = freshState(); winStats = { p1: 0, p2: 0 };
+        resetBoardDOM(); handContainer.innerHTML = '';
+        toggleButtons(false);
+        document.getElementById('setup-zone').classList.remove('hidden');
+        document.getElementById('waiting-room-zone').classList.add('hidden');
+        document.getElementById('search-zone').classList.add('hidden');
+        document.getElementById('status-bar').classList.add('hidden');
+        document.getElementById('win-tracker').classList.add('hidden');
+        document.getElementById('ready-zone').classList.add('hidden');
+        draftZone.classList.add('hidden'); draftZone.innerHTML = '';
+        gameBoard.classList.add('hidden'); handZone.classList.add('hidden');
+        document.getElementById('end-modal').classList.add('hidden');
+        statusOverlay.textContent = '';
+    }
+    async function startLocalGame() {
+        const sid = sessionId; await catalogReady; if (sid !== sessionId) return;
+        state = freshState(); startGameMode(false, false);
+    }
+    async function startAIGame() {
+        aiDifficulty = document.getElementById('ai-difficulty').value;
+        const sid = sessionId; await catalogReady; if (sid !== sessionId) return;
+        state = freshState(); startGameMode(false, true);
+    }
+    function startGameMode(multi, withAI) {
+        isMultiplayer = multi; isAI = withAI;
+        clearInterval(searchClock); clearTimeout(searchTimeout);
+        if (ticketRef) { try { ticketRef.onDisconnect().cancel(); } catch (e) {} ticketRef = null; }
+        if (queueRef) { try { queueRef.off(); } catch (e) {} }
+        document.getElementById('setup-zone').classList.add('hidden');
+        document.getElementById('waiting-room-zone').classList.add('hidden');
+        document.getElementById('search-zone').classList.add('hidden');
+        document.getElementById('status-bar').classList.remove('hidden');
+        if (isMultiplayer) document.getElementById('copy-btn').classList.remove('hidden'); else document.getElementById('copy-btn').classList.add('hidden');
+        updateWinTrackerDisplay();
+        draftZone.classList.remove('hidden'); renderDraftPool(); updateTurnDisplay();
+    }
+    function renderDraftPool() {
+        const t = translations[currentLang];
+        const pool = poolCards();
+        const poolKey = (state.pool || []).join(',');
+        if (draftZone.dataset.pool !== poolKey || (state.draftedIndices.length === 0 && draftZone.querySelector('.drafted'))) { draftZone.innerHTML = ''; draftZone.dataset.pool = poolKey; }
+        if (draftZone.innerHTML === '') {
+            pool.forEach((card, index) => {
+                if (!card) return;
+                const cardEl = createCardHTML(card); cardEl.dataset.index = index;
+                cardEl.style.animation = `slideUp 0.35s ease-out ${index * 0.02}s both`;
+                cardEl.onclick = () => handleDraft(index); draftZone.appendChild(cardEl);
+            });
+        }
+        pool.forEach((card, index) => {
+            const cardEl = draftZone.querySelector(`.card[data-index="${index}"]`);
+            if (!cardEl) return;
+            const draftedOrder = state.draftedIndices.indexOf(index);
+            if (draftedOrder !== -1 && !cardEl.classList.contains('drafted')) {
+                cardEl.classList.add('drafted', (draftedOrder % 2 === 0) ? 'card-p1-owned' : 'card-p2-owned');
+                const stamp = document.createElement('div');
+                stamp.className = 'stamp-seal';
+                stamp.style.color = (draftedOrder % 2 === 0) ? '#60a5fa' : '#f87171';
+                stamp.textContent = (draftedOrder % 2 === 0) ? t.toP1 : t.toP2;
+                cardEl.appendChild(stamp);
+            }
+        });
+    }
+    function handleDraft(index) {
+        if (isAnimating || state.phase !== 'DRAFT' || state.draftedIndices.includes(index) || (isMultiplayer && state.currentPlayer !== myRole) || (isAI && state.currentPlayer === 2)) return;
+        executeDraft(index);
+    }
+    function executeDraft(index) {
+        const picked = poolCards()[index]; if (!picked) return;
+        state.draftedIndices.push(index);
+        if (state.currentPlayer === 1) { state.p1Hand.push(handCard(picked)); state.currentPlayer = 2; }
+        else { state.p2Hand.push(handCard(picked)); state.currentPlayer = 1; }
+        if (state.p1Hand.length === 9 && state.p2Hand.length === 9) { state.phase = 'READY'; }
+        pushState();
+    }
+    function toggleReady() {
+        if (isMultiplayer) {
+            const role = myRole;
+            roomRef.child('stateStr').transaction(cur => {
+                const s = cur ? JSON.parse(cur) : JSON.parse(JSON.stringify(state));
+                if (role === 1) s.p1Ready = true; else s.p2Ready = true;
+                if (s.p1Ready && s.p2Ready) { s.phase = 'PLAY'; s.currentPlayer = s.first || 1; }
+                return JSON.stringify(s);
+            });
+            return;
+        } else if (isAI) {
+            state.p1Ready = true; state.p2Ready = true;
+        } else {
+            if (state.currentPlayer === 1) { state.p1Ready = true; state.currentPlayer = 2; } 
+            else { state.p2Ready = true; }
+        }
+        if (state.p1Ready && state.p2Ready) { state.phase = 'PLAY'; state.currentPlayer = 1; }
+        pushState();
+    }
+    function renderHand() {
+        handContainer.innerHTML = '';
+        const currentHand = isMultiplayer ? (myRole === 1 ? state.p1Hand : state.p2Hand) : (state.currentPlayer === 1 ? state.p1Hand : state.p2Hand);
+        if (!currentHand) return;
+        currentHand.forEach((card, idx) => {
+            const cardEl = createCardHTML(card, isMultiplayer ? myRole : state.currentPlayer);
+            if (state.selectedCardIndex === idx) cardEl.classList.add('selected');
+            cardEl.onclick = () => {
+                if (isAnimating || (isMultiplayer && state.currentPlayer !== myRole) || (isAI && state.currentPlayer === 2)) return;
+                if (state.selectedCardIndex === idx) state.selectedCardIndex = null;
+                else state.selectedCardIndex = idx;
+                renderHand(); updateFullSlotIndicators();
+            };
+            handContainer.appendChild(cardEl);
+        });
+        updateFullSlotIndicators();
+    }
+    function updateFullSlotIndicators() {
+        state.board.forEach((stack, idx) => {
+            const slot = document.querySelector(`.board-slot[data-index="${idx}"]`);
+            if (!slot) return;
+            const oldX = slot.querySelector('.full-x-overlay');
+            if (oldX) oldX.remove();
+            slot.classList.remove('slot-full');
+            if (state.selectedCardIndex !== null && stack.length >= 3) {
+                slot.classList.add('slot-full');
+                const owner = stack[stack.length - 1].owner;
+                const x = document.createElement('div');
+                x.className = `full-x-overlay ${owner === 1 ? 'full-x-p1' : 'full-x-p2'}`;
+                x.textContent = 'X';
+                slot.appendChild(x);
+            }
+        });
+    }
+    const sleep = ms => new Promise(res => setTimeout(res, ms));
+    function highlightStats(s1, k1, s2, k2) {
+        clearHighlights();
+        const slot1 = document.querySelector(`.board-slot[data-index="${s1}"] .card`);
+        const slot2 = document.querySelector(`.board-slot[data-index="${s2}"] .card`);
+        if (slot1) { const el = slot1.querySelector(`.stat-${k1}`); if (el) el.classList.add('stat-comparing'); }
+        if (slot2) { const el = slot2.querySelector(`.stat-${k2}`); if (el) el.classList.add('stat-comparing'); }
+    }
+    function showPop(slotIdx, text, type = '') {
+        clearPopups();
+        const slot = document.querySelector(`.board-slot[data-index="${slotIdx}"]`);
+        if (!slot) return;
+        const pop = document.createElement('div');
+        pop.className = `compare-pop ${type}`;
+        pop.textContent = text;
+        slot.appendChild(pop);
+    }
+    function clearPopups() { document.querySelectorAll('.compare-pop').forEach(p => p.remove()); }
+    function clearHighlights() { clearPopups(); document.querySelectorAll('.stat-comparing').forEach(el => el.classList.remove('stat-comparing')); }
+    async function handleSlotClick(index) {
+        if (isAnimating || state.phase !== 'PLAY' || (isMultiplayer && state.currentPlayer !== myRole) || (isAI && state.currentPlayer === 2)) return;
+        if (state.selectedCardIndex === null || state.board[index].length >= 3) {
+            flashInvalidSlot(index); return;
+        }
+        const cIdx = state.selectedCardIndex;
+        state.selectedCardIndex = null;
+        if (isMultiplayer) {
+            roomRef.child('action').set(JSON.stringify({ type: 'PLAY', sIdx: index, cIdx: cIdx, player: myRole, id: Date.now() }));
+        } else {
+            await executePlayAnimated(index, cIdx, state.currentPlayer);
+        }
+    }
+    async function executePlayAnimated(index, cIdx, playerRole) {
+        const sid = sessionId;
+        const alive = async ms => { await sleep(ms); return sid === sessionId; };
+        const t = translations[currentLang];
+        const hand = playerRole === 1 ? state.p1Hand : state.p2Hand;
+        const placedCard = hand ? hand.splice(cIdx, 1)[0] : null;
+        if (!placedCard) return;
+        isAnimating = true;
+        const stack = state.board[index];
+        const topCardBefore = stack.length > 0 ? stack[stack.length - 1] : null;
+        placedCard.owner = playerRole;
+        stack.push(placedCard);
+        renderBoard(); renderHand();
+        const placementSlot = document.querySelector(`.board-slot[data-index="${index}"] .card`);
+        if (placementSlot) placementSlot.classList.add('new-placement');
+        if (!(await alive(450))) return;
+        if (topCardBefore && topCardBefore.owner !== playerRole) {
+            highlightStats(index, 'c', index, 'c');
+            showPop(index, `${placedCard.c} VS ${topCardBefore.c}`);
+            if (!(await alive(700))) return;
+            if (placedCard.c >= topCardBefore.c) {
+                placedCard.owner = playerRole;
+                stack.forEach(c => c.owner = playerRole);
+                showPop(index, t.capturedMsg, 'win');
+            } else {
+                placedCard.owner = topCardBefore.owner;
+                showPop(index, t.defendedMsg, 'lose');
+            }
+            renderBoard(); if (!(await alive(600))) return; clearHighlights();
+        }
+        if (index > 0 && state.board[index - 1].length > 0) {
+            const lStack = state.board[index - 1];
+            const lTop = lStack[lStack.length - 1];
+            if (lTop.owner !== playerRole) {
+                highlightStats(index, 'l', index - 1, 'r');
+                showPop(index - 1, `${placedCard.l} VS ${lTop.r}`);
+                if (!(await alive(700))) return;
+                if (placedCard.l >= lTop.r) {
+                    lStack.forEach(c => c.owner = playerRole);
+                    showPop(index - 1, t.capturedMsg, 'win');
+                } else { showPop(index - 1, t.defendedMsg, 'lose'); }
+                renderBoard(); if (!(await alive(600))) return; clearHighlights();
+            }
+        }
+        if (index < 5 && state.board[index + 1].length > 0) {
+            const rStack = state.board[index + 1];
+            const rTop = rStack[rStack.length - 1];
+            if (rTop.owner !== playerRole) {
+                highlightStats(index, 'r', index + 1, 'l');
+                showPop(index + 1, `${placedCard.r} VS ${rTop.l}`);
+                if (!(await alive(700))) return;
+                if (placedCard.r >= rTop.l) {
+                    rStack.forEach(c => c.owner = playerRole);
+                    showPop(index + 1, t.capturedMsg, 'win');
+                } else { showPop(index + 1, t.defendedMsg, 'lose'); }
+                renderBoard(); if (!(await alive(600))) return; clearHighlights();
+            }
+        }
+        if (state.p1Hand.length === 0 && state.p2Hand.length === 0) { endGame(); }
+        else { state.currentPlayer = playerRole === 1 ? 2 : 1; }
+
+        isAnimating = false;
+
+        if (!isMultiplayer || myRole === 1) {
+            pushState();
+        } else {
+            renderBoard(); renderHand(); updateTurnDisplay(); checkAITurn();
+        }
+    }
+    function checkAITurn() {
+        if (isAI && state.currentPlayer === 2 && !isAnimating && !state.over) { clearTimeout(aiTimer); aiTimer = setTimeout(playAI, 800); }
+    }
+    async function playAI() {
+        if (!isAI || state.currentPlayer !== 2 || isAnimating) return;
+        if (state.phase === 'DRAFT') {
+            const pool = poolCards();
+            const available = pool.map((c, i) => i).filter(i => !state.draftedIndices.includes(i));
+            let chosen = available[0];
+            if (aiDifficulty === 'easy') chosen = available[Math.floor(Math.random() * available.length)];
+            else if (aiDifficulty === 'medium') {
+                available.sort((a,b) => pool[b].sum - pool[a].sum);
+                chosen = available[0];
+            } else if (aiDifficulty === 'hard') {
+                available.sort((a,b) => pool[b].sum - pool[a].sum);
+                chosen = available[0];
+            }
+            executeDraft(chosen);
+        } else if (state.phase === 'READY') {
+            toggleReady();
+        } else if (state.phase === 'PLAY') {
+            const hand = state.p2Hand; if(!hand || hand.length === 0) return;
+            let validSlots = state.board.map((s, i) => i).filter(i => state.board[i].length < 3); 
+            if (validSlots.length === 0) return;
+            let bestMove = { cardIdx: 0, slotIdx: validSlots[0], score: -9999 };
+            if (aiDifficulty === 'easy') {
+                bestMove.cardIdx = Math.floor(Math.random() * hand.length);
+                bestMove.slotIdx = validSlots[Math.floor(Math.random() * validSlots.length)];
+            } else {
+                for (let cIdx = 0; cIdx < hand.length; cIdx++) {
+                    for (let sIdx of validSlots) {
+                        let score = evaluateMoveEngine(cIdx, sIdx, aiDifficulty);
+                        if (score > bestMove.score) { bestMove.score = score; bestMove.cardIdx = cIdx; bestMove.slotIdx = sIdx; }
+                    }
+                }
+            }
+            await executePlayAnimated(bestMove.slotIdx, bestMove.cardIdx, 2);
+        }
+    }
+    function evaluateMoveEngine(cIdx, sIdx, diff) {
+        const card = state.p2Hand[cIdx];
+        const stack = state.board[sIdx];
+        let score = 0;
+        
+        // 1. Evaluate Stacking (Vertical)
+        if (stack.length > 0) {
+            const top = stack[stack.length - 1];
+            if (top.owner !== 1) score += 10;          // own stack: no fight, just reinforce
+            else if (card.c >= top.c) score += 40;
+            else score -= 40; 
+        } else { 
+            score += (card.l + card.r) * 1.5; 
+        }
+        
+        // 2. Evaluate Left Capture
+        if (sIdx > 0 && state.board[sIdx - 1].length > 0) {
+            const leftTop = state.board[sIdx - 1][state.board[sIdx - 1].length - 1];
+            if (card.l >= leftTop.r && leftTop.owner === 1) score += 35;
+        }
+        
+        // 3. Evaluate Right Capture
+        if (sIdx < 5 && state.board[sIdx + 1].length > 0) {
+            const rightTop = state.board[sIdx + 1][state.board[sIdx + 1].length - 1];
+            if (card.r >= rightTop.l && rightTop.owner === 1) score += 35;
+        }
+        
+        // 4. Lookahead Risk (Hard Mode)
+        if (diff === 'hard') {
+            let opponentCounterRisk = 0;
+            state.p1Hand.forEach(p1Card => {
+                if (stack.length < 2 && p1Card.c > card.c) opponentCounterRisk += 12;
+                if (sIdx > 0 && state.board[sIdx - 1].length < 3 && p1Card.r > card.l) opponentCounterRisk += 8;
+                if (sIdx < 5 && state.board[sIdx + 1].length < 3 && p1Card.l > card.r) opponentCounterRisk += 8;
+            });
+            score -= opponentCounterRisk;
+        }
+        
+        return score;
+    }
+    function attachActionListener() {
+        actionRef = roomRef.child('action');
+        actionRef.on('value', snap => {
+            const val = snap.val();
+            if (!val) return;
+            let action; try { action = JSON.parse(val); } catch (e) { return; }
+            if (action.id !== lastActionId) {
+                lastActionId = action.id;
+                if (action.type === 'PLAY') executePlayAnimated(action.sIdx, action.cIdx, action.player);
+            }
+        });
+    }
+    const db = () => firebase.database();
+    const randCode = () => Math.random().toString(36).substring(2, 7).toUpperCase();
+    const randId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const ticketCmp = (a, b) => (a.ts - b.ts) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+    function onRoomValue(data) {
+        const t = translations[currentLang];
+        if (!data) { if (myRole === 2) { returnToSetup(); statusOverlay.textContent = t.hostLeft; } return; }
+        if (myRole === 1 && data.p2Joined && !isMultiplayer) startGameMode(true, false);
+        if (myRole === 1 && isMultiplayer) {
+            if (data.presence && data.presence[2]) opponentSeen = true;
+            else if (opponentSeen) { returnToSetup(); statusOverlay.textContent = t.opponentLeft; return; }
+        }
+        if (isMultiplayer && data.stateStr && !isAnimating) syncState(JSON.parse(data.stateStr));
+    }
+    function createRoom(quick) {
+        isQuick = !!quick; opponentSeen = false;
+        state = freshState();
+        if (quick) { state.first = Math.random() < 0.5 ? 1 : 2; state.currentPlayer = state.first; }
+        activeRoomId = randCode(); myRole = 1;
+        roomRef = db().ref('rooms/' + activeRoomId);
+        roomRef.set({ stateStr: JSON.stringify(state), p2Joined: false });
+        try { roomRef.onDisconnect().remove(); } catch (e) {}
+        roomRef.on('value', snap => onRoomValue(snap.val()));
+        attachActionListener();
+    }
+    async function initHost() {
+        const t = translations[currentLang];
+        if (!firebaseReady) { statusOverlay.textContent = t.offline; return; }
+        const sid = sessionId; toggleButtons(true); await catalogReady; if (sid !== sessionId) return;
+        createRoom(false);
+        document.getElementById('setup-zone').classList.add('hidden');
+        document.getElementById('waiting-room-zone').classList.remove('hidden');
+        document.getElementById('room-code-display').textContent = activeRoomId;
+        document.getElementById('wait-status').textContent = t.waitingOpponent;
+    }
+    function joinRoomByCode(code) {
+        myRole = 2; activeRoomId = code; opponentSeen = false;
+        roomRef = db().ref('rooms/' + code);
+        return roomRef.once('value').then(snapshot => {
+            if (!snapshot.exists()) return false;
+            return roomRef.child('p2Joined').transaction(cur => cur === true ? undefined : true).then(res => {
+                if (!res.committed) return false;
+                roomRef.child('presence/2').set(true);
+                try { roomRef.child('presence/2').onDisconnect().remove(); } catch (e) {}
+                startGameMode(true, false);
+                roomRef.on('value', snap => onRoomValue(snap.val()));
+                attachActionListener();
+                return true;
+            });
+        }).then(ok => { if (!ok) { roomRef = null; myRole = null; activeRoomId = null; } return ok; });
+    }
+    function initJoin() {
+        const t = translations[currentLang];
+        if (!firebaseReady) { statusOverlay.textContent = t.offline; return; }
+        const targetId = document.getElementById('room-input').value.trim().toUpperCase(); if (!targetId) return;
+        toggleButtons(true);
+        const failJoin = () => { statusOverlay.textContent = t.roomNotFound; toggleButtons(false); myRole = null; roomRef = null; activeRoomId = null; };
+        joinRoomByCode(targetId).then(ok => { if (!ok) failJoin(); }).catch(failJoin);
+    }
+
+    // ---------- Quick match: automatic room assignment on top of the room system ----------
+    function startSearchClock(sid) {
+        let sec = 0; const el = document.getElementById('search-timer'); el.textContent = '0';
+        clearInterval(searchClock); clearTimeout(searchTimeout);
+        searchClock = setInterval(() => { sec++; el.textContent = sec; }, 1000);
+        searchTimeout = setTimeout(() => {
+            if (sid !== sessionId || isMultiplayer) return;
+            returnToSetup(); statusOverlay.textContent = translations[currentLang].noOpponent;
+        }, SEARCH_TIMEOUT_MS);
+    }
+    async function tryClaimTicket(sid) {
+        const snap = await queueRef.once('value');
+        const all = snap.val() || {};
+        const list = Object.keys(all).filter(id => all[id] && all[id].room).map(id => ({ id, ...all[id] })).sort(ticketCmp);
+        for (const tk of list) {
+            if (sid !== sessionId) return true;
+            let taken = null;
+            const res = await queueRef.child(tk.id).transaction(cur => { taken = null; if (cur && cur.room) { taken = cur; return null; } return cur === null ? null : undefined; });
+            if (res.committed && taken) {
+                if (await joinRoomByCode(taken.room)) return true;
+            }
+        }
+        return false;
+    }
+    function dropOwnRoom() {
+        if (queueRef) queueRef.off();
+        if (ticketRef) { ticketRef.remove(); ticketRef = null; }
+        if (actionRef) { actionRef.off(); actionRef = null; }
+        if (roomRef) { const r = roomRef; r.off(); r.remove(); roomRef = null; }
+        activeRoomId = null; myRole = null; myTicketId = null;
+    }
+    function waitAsHost(sid) {
+        return new Promise(resolve => {
+            createRoom(true);
+            myTicketId = randId(); const myTs = Date.now(); const me = { id: myTicketId, ts: myTs };
+            ticketRef = queueRef.child(myTicketId);
+            ticketRef.set({ room: activeRoomId, ts: myTs });
+            try { ticketRef.onDisconnect().remove(); } catch (e) {}
+            let done = false;
+            queueRef.on('value', snap => {
+                if (done || sid !== sessionId) return;
+                if (isMultiplayer) { done = true; resolve('matched'); return; }
+                const all = snap.val() || {};
+                if (!all[me.id]) return;
+                // two waiters found each other: the one with the later ticket gives up its room and joins the other
+                const earlier = Object.keys(all).filter(id => id !== me.id && all[id] && all[id].room).map(id => ({ id, ...all[id] }))
+                    .filter(o => ticketCmp(o, me) < 0);
+                if (!earlier.length) return;
+                done = true; dropOwnRoom(); resolve('yield');
+            });
+        });
+    }
+    async function searchLoop(sid) {
+        while (sid === sessionId) {
+            let joined = false;
+            try { joined = await tryClaimTicket(sid); } catch (e) { console.warn('claim failed', e); }
+            if (sid !== sessionId || joined) return;
+            if ((await waitAsHost(sid)) !== 'yield') return;
+        }
+    }
+    async function startQuickMatch() {
+        const t = translations[currentLang];
+        if (!firebaseReady) { statusOverlay.textContent = t.offline; return; }
+        toggleButtons(true); statusOverlay.textContent = '';
+        const sid = sessionId; await catalogReady; if (sid !== sessionId) return;
+        isQuick = true; queueRef = db().ref('queue');
+        document.getElementById('setup-zone').classList.add('hidden');
+        document.getElementById('search-zone').classList.remove('hidden');
+        startSearchClock(sid);
+        searchLoop(sid);
+    }
+    function abortOldCatalog() { returnToSetup(); statusOverlay.textContent = translations[currentLang].catalogOld; }
+    function handleUnknownCards(s) {   // the opponent's match uses cards we do not have yet: refresh the list once
+        pendingSync = s;
+        if (catalogRefreshing) return;
+        if (catalogRetried) { abortOldCatalog(); return; }
+        catalogRefreshing = true; catalogRetried = true;
+        const sid = sessionId;
+        refreshCatalog().then(() => {
+            catalogRefreshing = false; if (sid !== sessionId) return;
+            const p = pendingSync; pendingSync = null;
+            if (p && poolAvailable(p)) syncState(p); else abortOldCatalog();
+        });
+    }
+    function syncState(newState) {
+        if (!poolAvailable(newState)) { handleUnknownCards(newState); return; }
+        state = newState; hydrateState(state);
+        const t = translations[currentLang];
+        if (!state.over) { document.getElementById('end-modal').classList.add('hidden'); clearInterval(rematchTimer); }
+        if (state.phase === 'DRAFT') {
+            resetBoardDOM();
+            document.getElementById('ready-zone').classList.add('hidden');
+            gameBoard.classList.add('hidden'); handZone.classList.add('hidden');
+            draftZone.classList.remove('hidden'); renderDraftPool();
+        } else if (state.phase === 'READY') {
+            draftZone.classList.remove('hidden'); document.getElementById('ready-zone').classList.remove('hidden'); renderDraftPool();
+            const btn = document.getElementById('btn-ready'); const status = document.getElementById('ready-status-text');
+            const isMeReady = isMultiplayer ? (myRole === 1 ? state.p1Ready : state.p2Ready) : (state.currentPlayer === 1 ? state.p1Ready : state.p2Ready);
+            if (isMeReady) { btn.disabled = true; btn.style.background = '#4b5563'; status.textContent = t.readyWait; }
+            else { btn.disabled = false; btn.style.background = '#10b981'; status.textContent = t.readyPress; }
+        } else if (state.phase === 'PLAY') {
+            draftZone.classList.add('hidden'); document.getElementById('ready-zone').classList.add('hidden');
+            gameBoard.classList.remove('hidden'); handZone.classList.remove('hidden'); renderBoard(); renderHand();
+        }
+        updateTurnDisplay(); checkAITurn();
+    }
+    function pushState() { isMultiplayer && roomRef ? roomRef.update({ stateStr: JSON.stringify(state) }) : syncState(state); }
+
+    function updateTurnDisplay() {
+        const t = translations[currentLang];
+        let hint = ""; 
+        if (isMultiplayer) hint = (state.currentPlayer === myRole) ? t.yourTurn : t.waitOpp;
+        else if (isAI && state.currentPlayer === 2) hint = t.thinking;
+        const playerText = (state.currentPlayer === 1) ? t.p1Label : (isAI ? t.aiLabel : t.p2Label);
+        if (state.phase === 'DRAFT' || state.phase === 'READY') {
+            turnDisplay.textContent = t.draftPhase + playerText + hint;
+        } else {
+            turnDisplay.textContent = t.turn + playerText + hint;
+        }
+        turnDisplay.className = state.currentPlayer === 1 ? "p1-text" : "p2-text";
+    }
+    function renderBoard() {
+        const t = translations[currentLang];
+        state.board.forEach((stack, index) => {
+            const slot = document.querySelector(`.board-slot[data-index="${index}"]`);
+            const stackLabel = slot.querySelector('.stack-count');
+            stackLabel.textContent = `(${t.stackText}: ${stack.length}/3)`;
+            const oldCardDOM = slot.querySelector('.card');
+            if (stack.length > 0) {
+                const topCard = stack[stack.length - 1];
+                stackLabel.className = `stack-count ${topCard.owner === 1 ? 'stack-p1' : 'stack-p2'}`;
+                if (!oldCardDOM || oldCardDOM.dataset.uid !== `${topCard.id}-${stack.length}`) {
+                    if (oldCardDOM) oldCardDOM.remove();
+                    const cardDOM = createCardHTML(topCard, topCard.owner); 
+                    cardDOM.dataset.uid = `${topCard.id}-${stack.length}`;
+                    slot.appendChild(cardDOM);
+                } else {
+                    oldCardDOM.className = 'card';
+                    oldCardDOM.classList.add(topCard.owner === 1 ? 'card-p1-owned' : 'card-p2-owned');
+                }
+                slot.className = `board-slot ${topCard.owner === 1 ? 'controlled-p1' : 'controlled-p2'}`;
+            } else {
+                if (oldCardDOM) oldCardDOM.remove();
+                stackLabel.className = 'stack-count';
+                slot.className = 'board-slot';
+            }
+        });
+        updateFullSlotIndicators();
+    }
+    function endGame() {
+        const t = translations[currentLang];
+        state.over = true;
+        let p1Score = 0, p2Score = 0;
+        state.board.forEach(stack => {
+            if (stack.length > 0) { if (stack[stack.length - 1].owner === 1) p1Score++; else p2Score++; }
+        });
+        let winnerText = "";
+        if (p1Score > p2Score) {
+            winStats.p1++;
+            if (isMultiplayer) winnerText = (myRole === 1) ? `${t.win} (${p1Score} ${t.slotsText})` : `${t.lose} (${p1Score} ${t.slotsText})`;
+            else if (isAI) winnerText = `${t.win} (${p1Score} ${t.slotsText})`;
+            else winnerText = `${t.p1Win}${p1Score}${t.slotsText}`;
+        } else if (p2Score > p1Score) {
+            winStats.p2++;
+            if (isMultiplayer) winnerText = (myRole === 2) ? `${t.win} (${p2Score} ${t.slotsText})` : `${t.lose} (${p2Score} ${t.slotsText})`;
+            else if (isAI) winnerText = `${t.lose} (${p2Score} ${t.slotsText})`;
+            else winnerText = `${t.p2Win}${p2Score}${t.slotsText}`;
+        } else { winnerText = t.draw; }
+        updateWinTrackerDisplay();
+        document.getElementById('winner-text').textContent = winnerText;
+        document.getElementById('end-modal').classList.remove('hidden');
+        let seconds = 5;
+        const countdownEl = document.getElementById('rematch-countdown');
+        countdownEl.textContent = `${t.autoRematch}${seconds}${t.secText}`;
+        clearInterval(rematchTimer);
+        rematchTimer = setInterval(() => {
+            seconds--;
+            if (seconds > 0) { countdownEl.textContent = `${t.autoRematch}${seconds}${t.secText}`; } 
+            else {
+                clearInterval(rematchTimer);
+                if (!isMultiplayer || myRole === 1) autoStartNextMatch();
+                else countdownEl.textContent = t.waitingOpponent;   // guest waits for the host to reset
+            }
+        }, 1000);
+    }
+    function autoStartNextMatch() {
+        clearInterval(rematchTimer);
+        document.getElementById('end-modal').classList.add('hidden');
+        if (isMultiplayer && !state.over) return;   // the other side already started the new match
+        const prevFirst = state.first || 1;
+        state = freshState();
+        if (isMultiplayer && isQuick) { state.first = 3 - prevFirst; state.currentPlayer = state.first; }
+        resetBoardDOM(); handContainer.innerHTML = '';
+        draftZone.innerHTML = ''; gameBoard.classList.add('hidden'); handZone.classList.add('hidden');
+        document.getElementById('ready-zone').classList.add('hidden'); draftZone.classList.remove('hidden');
+        pushState();
+    }
+    function manualReset() { autoStartNextMatch(); }
+    document.querySelectorAll('.board-slot').forEach((slot, idx) => {
+        slot.onclick = () => { if(!isAI || state.currentPlayer === 1) handleSlotClick(idx); };
+    });
+</script>
+</body>
+</html>
