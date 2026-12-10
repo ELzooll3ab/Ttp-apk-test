@@ -1,0 +1,27 @@
+{
+ "_help": "أضف بطاقة جديدة بنسخ سطر من القائمة وتغيير id واسمها وأرقامها. لا تحذف بطاقة ولا تعد استخدام id أبداً: عطّلها بـ enabled:false. الأرقام من 1 إلى 10. rarity: common / rare / epic / legendary. الصورة مسار نسبي داخل مجلد docs.",
+ "version": 1,
+ "poolSize": 20,
+ "cards": [
+  {"id": 1, "name": {"ar": "قلم", "en": "Pen"}, "l": 7, "r": 3, "c": 5, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 2, "name": {"ar": "حجر", "en": "Stone"}, "l": 3, "r": 7, "c": 5, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 3, "name": {"ar": "رعد", "en": "Thunder"}, "l": 4, "r": 4, "c": 7, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 4, "name": {"ar": "برق", "en": "Lightning"}, "l": 6, "r": 6, "c": 3, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 5, "name": {"ar": "نار", "en": "Fire"}, "l": 8, "r": 2, "c": 4, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 6, "name": {"ar": "جليد", "en": "Ice"}, "l": 2, "r": 8, "c": 4, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 7, "name": {"ar": "ريح", "en": "Wind"}, "l": 5, "r": 5, "c": 6, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 8, "name": {"ar": "سيف", "en": "Sword"}, "l": 9, "r": 1, "c": 4, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 9, "name": {"ar": "درع", "en": "Shield"}, "l": 1, "r": 9, "c": 4, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 10, "name": {"ar": "ظل", "en": "Shadow"}, "l": 3, "r": 3, "c": 8, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 11, "name": {"ar": "نور", "en": "Light"}, "l": 5, "r": 8, "c": 2, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 12, "name": {"ar": "فأس", "en": "Axe"}, "l": 8, "r": 5, "c": 2, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 13, "name": {"ar": "رمح", "en": "Spear"}, "l": 6, "r": 4, "c": 5, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 14, "name": {"ar": "صخر", "en": "Rock"}, "l": 4, "r": 6, "c": 5, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 15, "name": {"ar": "موج", "en": "Wave"}, "l": 7, "r": 5, "c": 3, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 16, "name": {"ar": "نجم", "en": "Star"}, "l": 5, "r": 7, "c": 3, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 17, "name": {"ar": "ليل", "en": "Night"}, "l": 2, "r": 2, "c": 10, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 18, "name": {"ar": "فجر", "en": "Dawn"}, "l": 6, "r": 6, "c": 4, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 19, "name": {"ar": "طيف", "en": "Ghost"}, "l": 4, "r": 5, "c": 6, "rarity": "common", "image": "images/placeholder.webp", "enabled": true},
+  {"id": 20, "name": {"ar": "تنين", "en": "Dragon"}, "l": 5, "r": 4, "c": 6, "rarity": "common", "image": "images/placeholder.webp", "enabled": true}
+ ]
+}
